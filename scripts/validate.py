@@ -336,6 +336,8 @@ def _only_verification_changed(root: Path, base: str, rel: str) -> bool:
         before, after = json.loads(old.stdout), cl.load_json(path)
     except ValueError:
         return False
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return False
     before.pop("verified", None)
     after.pop("verified", None)
     return before == after
@@ -352,9 +354,10 @@ def check_version_bumps(root: Path, products, base: str, res: Result) -> None:
         if old.returncode != 0:
             continue  # new product (or newly moved): nothing to compare against
         try:
-            old_v = json.loads(old.stdout).get("version")
+            old_manifest = json.loads(old.stdout)
         except ValueError:
             continue
+        old_v = old_manifest.get("version") if isinstance(old_manifest, dict) else None
         if old_v == p.version:
             res.errors.append(f"{manifest}: product content changed but version is still {p.version}; bump it")
 
@@ -366,14 +369,28 @@ def run(root: Path, base_sha: str | None = None) -> Result:
     try:
         pointers = cl.load_pointers(root)
     except ValueError as exc:
-        res.errors.append(f"catalog/pointers.json: not valid JSON: {exc}")
+        res.errors.append(f"catalog/pointers.json: cannot load: {exc}")
         pointers = []
     try:
         market = cl.load_json(root / ".claude-plugin" / "marketplace.json")
     except (OSError, ValueError) as exc:
         res.errors.append(f".claude-plugin/marketplace.json: cannot load: {exc}")
         market = {}
-    market_by_source = {e.get("source"): e for e in market.get("plugins", []) if isinstance(e, dict)}
+    if not isinstance(market, dict) or not isinstance(market.get("plugins", []), list):
+        res.errors.append(
+            ".claude-plugin/marketplace.json: must be a JSON object with a 'plugins' list"
+        )
+        market = {}
+    market_by_source = {}
+    for entry in market.get("plugins", []):
+        if not isinstance(entry, dict):
+            res.errors.append(
+                ".claude-plugin/marketplace.json: every plugin entry must be a JSON object"
+            )
+            continue
+        source = entry.get("source")
+        if isinstance(source, str):  # ignore non-string sources; they are not product folders
+            market_by_source[source] = entry
     product_sources = {f"./products/{p.slug}" for p in products}
     for source, entry in market_by_source.items():
         if source not in product_sources:

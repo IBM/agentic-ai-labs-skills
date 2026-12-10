@@ -340,6 +340,43 @@ def test_templates_pass_when_filled(repo, kind):
     assert errors(repo) == []
 
 
+# --- malformed JSON documents ---------------------------------------------------
+
+def test_non_object_catalog_entry_is_reported_not_crash(repo):
+    repo.product("db2")
+    sdir = repo.skill("db2", "db2-build")
+    (sdir / "catalog-entry.json").write_text("[]\n")
+    assert_error(repo, "catalog-entry.json must be a JSON object")
+
+
+def test_non_object_plugin_manifest_is_reported_not_crash(repo):
+    repo.product("db2", register=False)
+    repo.skill("db2", "db2-build")
+    (repo.root / "products" / "db2" / "plugin.json").write_text('["db2"]\n')
+    assert_error(repo, "plugin.json must be a JSON object")
+
+
+def test_non_object_pointer_entry_is_reported_not_crash(repo):
+    repo.product("db2")
+    repo.skill("db2", "db2-build")
+    repo.write_json("catalog/pointers.json", {"pointers": [1]})
+    assert_error(repo, "'pointers' must be a list of JSON objects")
+
+
+def test_non_object_marketplace_is_reported_not_crash(repo):
+    repo.product("db2")
+    repo.skill("db2", "db2-build")
+    (repo.root / ".claude-plugin" / "marketplace.json").write_text("[]\n")
+    assert_error(repo, "must be a JSON object with a 'plugins' list")
+
+
+def test_non_object_marketplace_entry_is_reported_not_crash(repo):
+    repo.product("db2", register=False)
+    repo.skill("db2", "db2-build")
+    repo.write_json(".claude-plugin/marketplace.json", {"plugins": ["db2"]})
+    assert_error(repo, "every plugin entry must be a JSON object")
+
+
 # --- integration ---------------------------------------------------------------------------------
 
 def test_real_repository_passes():
