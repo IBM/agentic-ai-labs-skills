@@ -132,9 +132,14 @@ def load_skill(product: Product, skill_dir: Path) -> Skill:
     entry_path = skill_dir / ENTRY_FILE
     if entry_path.is_file():
         try:
-            skill.entry = load_json(entry_path)
+            entry = load_json(entry_path)
         except ValueError as exc:
             skill.errors.append(f"{ENTRY_FILE} is not valid JSON: {exc}")
+        else:
+            if isinstance(entry, dict):
+                skill.entry = entry
+            else:
+                skill.errors.append(f"{ENTRY_FILE} must be a JSON object")
     return skill
 
 
@@ -146,9 +151,14 @@ def discover(root: Path) -> list[Product]:
         manifest_path = pdir / "plugin.json"
         if manifest_path.is_file():
             try:
-                product.manifest = load_json(manifest_path)
+                manifest = load_json(manifest_path)
             except ValueError as exc:
                 product.errors.append(f"plugin.json is not valid JSON: {exc}")
+            else:
+                if isinstance(manifest, dict):
+                    product.manifest = manifest
+                else:
+                    product.errors.append("plugin.json must be a JSON object")
         else:
             product.errors.append("missing plugin.json")
         for sdir in sorted((pdir / "skills").glob("*/")):
@@ -166,7 +176,15 @@ def load_pointers(root: Path) -> list[dict]:
     if not path.is_file():
         return []
     data = load_json(path)
-    return data.get("pointers", []) if isinstance(data, dict) else data
+    if isinstance(data, dict):
+        entries = data.get("pointers", [])
+    elif isinstance(data, list):
+        entries = data
+    else:
+        raise ValueError("must be a JSON object with a 'pointers' list, or a list of pointers")
+    if not isinstance(entries, list) or not all(isinstance(p, dict) for p in entries):
+        raise ValueError("'pointers' must be a list of JSON objects")
+    return entries
 
 
 def load_owners(root: Path) -> dict:
